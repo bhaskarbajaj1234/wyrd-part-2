@@ -75,13 +75,13 @@ function home() {
 }
 
 function appPage(id) {
-  const app = APPS.find((a) => a.id === id);
+  const app = APPS.find((a) => a.id === id), cur = ["all", "us", "client"].includes(tab) ? tab : "all";
   const all = ITEMS.filter((i) => i.app === id).sort(byDue), q = filter.trim().toLowerCase();
-  const shown = all.filter((i) => (tab === "all" || i.waiting === tab) && (!q || `${i.title} ${client(i.client).name}`.toLowerCase().includes(q)));
+  const shown = all.filter((i) => (cur === "all" || i.waiting === cur) && (!q || `${i.title} ${client(i.client).name}`.toLowerCase().includes(q)));
   const tabs = [{ id: "all", label: "All", n: all.length }, { id: "us", label: "Waiting on us", n: all.filter((i) => i.waiting === "us").length }, { id: "client", label: "Waiting on client", n: all.filter((i) => i.waiting === "client").length }];
   return `<div class="stack"><header class="page-head"><p class="eyebrow">App</p><h1>${app.name}</h1><p>${app.blurb}</p></header>
     ${Field({ label: "Filter", id: "filter", value: filter, placeholder: "Title or client", help: "" })}
-    ${Tabs(tabs, tab)}
+    ${Tabs(tabs, cur)}
     <div class="card" id="rows">${rowsHtml(shown)}</div></div>`;
 }
 const rowsHtml = (shown) => (shown.length ? `<div class="trows">${shown.map((i) => Row(i, { showApp: false })).join("")}</div>` : Empty("No matches", "Nothing fits this tab and filter. Clear the filter or switch tab."));
@@ -102,10 +102,11 @@ function clientPage(id) {
   const thread = MESSAGES.filter((m) => m.client === id).sort((a, b) => b.at.localeCompare(a.at));
   const lastIn = thread.find((m) => m.from === "client"), replied = thread[0] && thread[0].from === "us" ? thread[0] : null;
   const owed = its.filter((i) => i.app === "finance" && i.waiting === "client").reduce((s, i) => s + (i.amount || 0), 0), deal = its.filter((i) => i.app === "sales").reduce((s, i) => s + (i.amount || 0), 0);
+  const cur = tab === "thread" || APPS.some((a) => a.id === tab) ? tab : "projects";
   const tabs = [...APPS.map((a) => ({ id: a.id, label: a.name, n: its.filter((i) => i.app === a.id).length })), { id: "thread", label: "Messages", n: thread.length }];
-  const tabBody = tab === "thread"
+  const tabBody = cur === "thread"
     ? `<div class="thread">${[...thread].reverse().map((m) => `<div class="msg ${m.from}"><p>${esc(m.text)}</p><small>${esc(m.who)} · ${at(m.at)} · ${esc(m.channel)}</small></div>`).join("")}</div>`
-    : (its.some((i) => i.app === tab) ? `<div class="trows">${its.filter((i) => i.app === tab).map((i) => Row(i, { showClient: false, showApp: false })).join("")}</div>` : Empty("Nothing open", `No open ${appName(tab).toLowerCase()} items for ${esc(c.name)}.`));
+    : (its.some((i) => i.app === cur) ? `<div class="trows">${its.filter((i) => i.app === cur).map((i) => Row(i, { showClient: false, showApp: false })).join("")}</div>` : Empty("Nothing open", `No open ${appName(cur).toLowerCase()} items for ${esc(c.name)}.`));
   return `<div class="stack">
     <header class="page-head"><p class="eyebrow">Call brief${c.call ? " · call at " + c.call : ""}</p><h1>${esc(c.name)}</h1><p>${esc(c.brands)} · Account lead ${esc(c.lead)}</p></header>
     ${lastIn ? `<section class="card last"><p class="eyebrow">Last thing they said · ${at(lastIn.at)} · ${esc(lastIn.channel)}</p><blockquote>${esc(lastIn.text)}</blockquote>
@@ -115,7 +116,7 @@ function clientPage(id) {
       ${Card("Waiting on us", us.length ? `<div class="trows">${us.map((i) => Row(i, { showClient: false })).join("")}</div>` : Empty("All clear", "We owe this client nothing right now."), { cls: "on-us" })}
       ${Card("Waiting on " + esc(c.name), cl.length ? `<div class="trows">${cl.map((i) => Row(i, { showClient: false })).join("")}</div>` : Empty("All clear", "This client is not holding anything up."), { cls: "on-client" })}
     </div>
-    <section>${Tabs(tabs, tab)}<div class="card" id="tabbody">${tabBody}</div></section></div>`;
+    <section>${Tabs(tabs, cur)}<div class="card" id="tabbody">${tabBody}</div></section></div>`;
 }
 
 function system() {
@@ -154,7 +155,7 @@ function render() {
   document.title = "Wyrd";
 }
 
-addEventListener("hashchange", () => { tab = "projects"; filter = ""; render(); $("#page").focus(); window.scrollTo(0, 0); });
+addEventListener("hashchange", () => { tab = ""; filter = ""; render(); $("#page").focus(); window.scrollTo(0, 0); });
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.tab) {
@@ -171,9 +172,8 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "filter") {
     filter = e.target.value;
     const r = location.hash.slice(2).split("/")[0], q = filter.trim().toLowerCase();
-    const shown = ITEMS.filter((i) => i.app === r).sort(byDue).filter((i) => (tab === "all" || i.waiting === tab) && (!q || `${i.title} ${client(i.client).name}`.toLowerCase().includes(q)));
+    const shown = ITEMS.filter((i) => i.app === r).sort(byDue).filter((i) => (!["us", "client"].includes(tab) || i.waiting === tab) && (!q || `${i.title} ${client(i.client).name}`.toLowerCase().includes(q)));
     $("#rows").innerHTML = rowsHtml(shown);
   }
 });
-tab = "projects";
 render();
